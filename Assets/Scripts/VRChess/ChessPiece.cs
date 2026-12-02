@@ -13,7 +13,7 @@ public class ChessPiece : MonoBehaviour
     [HideInInspector] public Vector2Int square;
     [HideInInspector] public bool hasMoved;
     [HideInInspector] public float height;           // keeps the piece's height above the board
-    [HideInInspector] public Quaternion startRotation; // so it stands upright after being dropped
+    public Quaternion startRotation; // so it stands upright
 
     ChessGame game;
     Rigidbody rb;
@@ -23,17 +23,15 @@ public class ChessPiece : MonoBehaviour
     {
         game = FindFirstObjectByType<ChessGame>();
 
-        // Physics can only move a mesh collider if it is convex.
-        // Without this, captured pieces fall through the board and floor.
         foreach (var mc in GetComponentsInChildren<MeshCollider>()) mc.convex = true;
         if (GetComponentInChildren<Collider>() == null) AddBoxCollider();
 
         rb = GetComponent<Rigidbody>();
         if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
         rb.isKinematic = true;
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // fast pieces don't pass through things
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // fast pieces
 
-        // Make sure the piece can be grabbed in VR.
+        // Piece can be grabbed in VR.
         grab = GetComponent<XRGrabInteractable>();
         if (grab == null) grab = gameObject.AddComponent<XRGrabInteractable>();
         grab.throwOnDetach = false;
@@ -42,14 +40,13 @@ public class ChessPiece : MonoBehaviour
         grab.selectExited.AddListener(_ =>
         {
             game.OnPieceDropped(this);
-            game.Highlight(this, false); // back to its normal colour once placed
+            game.Highlight(this, false); // Back to normal colour once placed
         });
 
-        // Highlight while the laser or hand is over this piece (and while holding it).
+        // Highlight while laser is over this piece
         grab.hoverEntered.AddListener(_ => game.Highlight(this, true));
         grab.hoverExited.AddListener(_ => { if (!grab.isSelected) game.Highlight(this, false); });
 
-        // Runs after XR has moved the held piece, just before each frame is drawn.
         Application.onBeforeRender += KeepAboveBoard;
 
         game.ColourPiece(this);
@@ -60,7 +57,7 @@ public class ChessPiece : MonoBehaviour
 
     void LateUpdate() => KeepAboveBoard();
 
-    // While held, don't let the piece sink into the board (vector math in the board's space).
+    // Keep piece on board
     void KeepAboveBoard()
     {
         if (grab == null || !grab.isSelected || game == null) return;
@@ -72,7 +69,7 @@ public class ChessPiece : MonoBehaviour
         }
     }
 
-    // Captured: turn on physics and knock the piece off the board.
+    // Captured knock piece off 
     public void KnockOff(Vector3 direction)
     {
         grab.enabled = false;
@@ -82,7 +79,7 @@ public class ChessPiece : MonoBehaviour
         Destroy(gameObject, 3f);
     }
 
-    // Knock sound when a flying (captured) piece hits the table, floor or another piece.
+    // Knock sound
     void OnCollisionEnter(Collision hit)
     {
         if (rb.isKinematic) return;
@@ -90,7 +87,7 @@ public class ChessPiece : MonoBehaviour
         if (speed > 0.3f) game.Play(game.hitSound, transform.position, Mathf.Clamp01(speed / 3f));
     }
 
-    // Adds a box collider that fits the model, if the model doesn't have one.
+    // Adds a box collider
     void AddBoxCollider()
     {
         var box = gameObject.AddComponent<BoxCollider>();

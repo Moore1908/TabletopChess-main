@@ -3,30 +3,28 @@ using UnityEngine.SceneManagement;
 using TMPro;
 using Unity.XR.CoreUtils;
 
-// Put this on an empty object at the centre of the board's top surface.
-// White starts on the side nearest the player. Capture the King to win.
 public class ChessGame : MonoBehaviour
 {
-    public float squareSize = 0.07f;   // width of one square in metres
-    public TMP_Text statusText;         // optional: a TextMeshPro text to show messages
-    // Sounds: if left empty, they load automatically from Assets/Resources/ChessAudio.
+    public float squareSize = 0.07f;  
+    public TMP_Text statusText;         
+    // Sounds
     public AudioClip pickupSound, moveSound, captureSound, illegalSound, hitSound, winSound;
 
-    [Header("Piece colours")]
+    // Piece colours      
     public Color whiteColour = new Color(0.92f, 0.92f, 0.9f);
     public Color blackColour = new Color(0.1f, 0.1f, 0.12f);
 
     public Color highlightColour = new Color(1f, 0.8f, 0.15f);  // pointing at a piece you can move
     public Color wrongTurnColour = new Color(0.9f, 0.25f, 0.25f); // pointing at the other side's piece
 
-    [Header("Player view")]
-    public XROrigin playerRig;           // found automatically if left empty
-    public float viewDistance = 0.45f;   // metres from the board centre to the player
+    // Player view
+    public XROrigin playerRig;       
+    public float viewDistance = 0.45f;   // metres from the board
     public bool switchSidesEachTurn = true;
 
     Material whiteMaterial, blackMaterial, highlightMaterial, wrongTurnMaterial;
 
-    // Finite State Machine: whose turn it is, or game over.
+    // Finite State Machine
     enum State { WhiteTurn, BlackTurn, GameOver }
     State state;
 
@@ -54,22 +52,18 @@ public class ChessGame : MonoBehaviour
         if (state == State.BlackTurn) { Say("Black's turn"); MovePlayerTo(Side.Black); }
     }
 
-    // ---- player view ----
-
-    // Stand the player on their own side of the board, facing it.
+    // Player view 
     void MovePlayerTo(Side side)
     {
         if (playerRig == null) return;
         if (side == Side.Black && !switchSidesEachTurn) return;
-
-        // Vector math: a point behind the board edge on this side, on the floor.
         Vector3 towardsPlayer = side == Side.White ? -transform.forward : transform.forward;
         Vector3 spot = transform.position + towardsPlayer * viewDistance;
         spot.y = playerRig.transform.position.y;
 
         playerRig.transform.SetPositionAndRotation(spot, Quaternion.LookRotation(-towardsPlayer, Vector3.up));
 
-        // No headset (testing in the editor): tilt the view down so the board is in sight.
+        // No headset (testing)
         if (!UnityEngine.XR.XRSettings.isDeviceActive && playerRig.CameraFloorOffsetObject != null)
         {
             Transform offset = playerRig.CameraFloorOffsetObject.transform;
@@ -80,13 +74,10 @@ public class ChessGame : MonoBehaviour
         }
     }
 
-    // ---- piece colours ----
-
-    // The chess pack's material uses an old shader that doesn't work in URP,
-    // so each side gets a plain URP material in its colour.
+    // Piece colours
     void MakeMaterials()
     {
-        var probe = GameObject.CreatePrimitive(PrimitiveType.Cube); // its default material is URP Lit
+        var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
         Material baseMat = probe.GetComponent<Renderer>().sharedMaterial;
         if (Application.isPlaying) Destroy(probe); else DestroyImmediate(probe);
 
@@ -98,7 +89,7 @@ public class ChessGame : MonoBehaviour
 
     public void ColourPiece(ChessPiece p) => SetMaterial(p, p.side == Side.White ? whiteMaterial : blackMaterial);
 
-    // Light up the piece you're pointing at: gold if it's your turn, red if not.
+    // Light up the piece you wanna move: gold if it's your turn, red if not.
     public void Highlight(ChessPiece p, bool on)
     {
         if (!on) { ColourPiece(p); return; }
@@ -117,8 +108,7 @@ public class ChessGame : MonoBehaviour
         }
     }
 
-    // Use from the ⋮ menu on this component to see the colours in the Scene view without pressing Play.
-    [ContextMenu("Apply Piece Colours In Scene")]
+    // Apply piece colours 
     void ApplyColoursInScene()
     {
         MakeMaterials();
@@ -171,7 +161,6 @@ public class ChessGame : MonoBehaviour
         ChessPiece victim = board[to.x, to.y];
         if (victim != null)
         {
-            // Vector math: knock the captured piece away from the attacker.
             Vector3 direction = victim.transform.position - SquareToWorld(p.square);
             direction.y = 0;
             victim.KnockOff(direction.normalized);
@@ -185,7 +174,7 @@ public class ChessGame : MonoBehaviour
         p.hasMoved = true;
         Snap(p);
 
-        if (p.type == PieceType.Pawn && (to.y == 0 || to.y == 7)) p.type = PieceType.Queen; // promotion
+        if (p.type == PieceType.Pawn && (to.y == 0 || to.y == 7)) p.type = PieceType.Queen; // promotion pawn to queen 
 
         if (victim != null && victim.type == PieceType.King)
         {
@@ -202,13 +191,13 @@ public class ChessGame : MonoBehaviour
         ChessPiece target = board[to.x, to.y];
         if (target != null && target.side == p.side) return false; // can't take your own piece
 
-        Vector2Int d = to - p.square; // the move as a vector
+        Vector2Int d = to - p.square; // the move
         int ax = Mathf.Abs(d.x), ay = Mathf.Abs(d.y);
 
         switch (p.type)
         {
             case PieceType.King:   return ax <= 1 && ay <= 1;
-            case PieceType.Knight: return ax * ay == 2; // L-shape: 1x2 or 2x1
+            case PieceType.Knight: return ax * ay == 2; // L-shape
             case PieceType.Rook:   return (d.x == 0 || d.y == 0) && PathClear(p.square, to);
             case PieceType.Bishop: return ax == ay && PathClear(p.square, to);
             case PieceType.Queen:  return (d.x == 0 || d.y == 0 || ax == ay) && PathClear(p.square, to);
@@ -222,7 +211,7 @@ public class ChessGame : MonoBehaviour
         return false;
     }
 
-    // Steps one square at a time towards the target, checking nothing is in the way.
+    // Steps one square at a time towards the target
     bool PathClear(Vector2Int from, Vector2Int to)
     {
         Vector2Int step = new Vector2Int(System.Math.Sign(to.x - from.x), System.Math.Sign(to.y - from.y));
@@ -230,8 +219,6 @@ public class ChessGame : MonoBehaviour
             if (board[s.x, s.y] != null) return false;
         return true;
     }
-
-    // ---- converting between world positions and board squares ----
 
     Vector2Int WorldToSquare(Vector3 worldPos)
     {
@@ -251,15 +238,11 @@ public class ChessGame : MonoBehaviour
         p.transform.rotation = p.startRotation;
     }
 
-    // ---- feedback ----
-
     void Say(string message)
     {
         if (statusText != null) statusText.text = message;
         Debug.Log(message);
     }
-
-    // Looks in Assets/Resources/ChessAudio (or a ChessAudio folder inside it).
     AudioClip LoadSound(string name)
     {
         AudioClip clip = Resources.Load<AudioClip>("ChessAudio/" + name);
@@ -268,12 +251,10 @@ public class ChessGame : MonoBehaviour
         return clip;
     }
 
-    // 3D sound at a position, so in VR you hear it from where it happened.
     public void Play(AudioClip clip, Vector3 position, float volume = 1f)
     {
         if (clip != null) AudioSource.PlayClipAtPoint(clip, position, volume);
     }
 
-    // Hook this up to a VR button to start again.
     public void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().name);
 }
